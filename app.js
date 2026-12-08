@@ -9,6 +9,11 @@ const dialog = byId('capture');
 const video = byId('video');
 const indexes = [0, 1, 2];
 const layers = ['paper', 'season', 'bubble0', 'bubble1', 'bubble2'];
+const fontChoices = [
+  ['auto','おまかせ'], ['maru','Zen丸ゴシック'], ['klee','Klee One（手書き風）'], ['zenmincho','Zenオールド明朝'], ['mincho','端末の明朝'],
+  ['gothic','ゴシック'], ['biz','UDゴシック'], ['bold','太ゴシック'],
+  ['clean','すっきりゴシック']
+];
 const defaults = {
   image: null, zoom: 1, panX: 50, panY: 50, enhance: true,
   menu: '', menuSize: 28, menuColor: '#473325', menuAngle: 0,
@@ -20,6 +25,11 @@ const defaults = {
   bubbleAngle0: 0, bubbleAngle1: 0, bubbleAngle2: 0,
   positions: {paper:[26,74],season:[82,63],bubble0:[73,22],bubble1:[28,24],bubble2:[60,63]}
 };
+for (const [prefix,index] of [['menu',''], ...indexes.map(i => ['bubble',i])]) {
+  defaults[prefix+'Font'+index] = 'auto';
+  defaults[prefix+'Outline'+index] = false;
+  defaults[prefix+'OutlineColor'+index] = '#fff6e5';
+}
 const state = {...defaults, positions: {...defaults.positions}};
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 let db, photoURL, mediaStream, wakeLock, wakePending, holdTimer, holdPointer, noticeTimer;
@@ -30,11 +40,14 @@ let imageRequest = 0;
 function textSettings(prefix, index = '') {
   const id = field => prefix + field + index;
   const defaultSize = defaults[id('Size')];
-  return '<div class="type-grid"><label>文字サイズ <output id="' + id('Size') + 'Value"></output>' +
+  const fonts = fontChoices.map(([value,name]) => '<option value="'+value+'">'+name+'</option>').join('');
+  return '<div class="type-grid"><label class="wide-setting">書体<select id="'+id('Font')+'">'+fonts+'</select></label><label>文字サイズ <output id="' + id('Size') + 'Value"></output>' +
     '<input type="range" id="' + id('Size') + '" min="12" max="44" value="' + defaultSize + '"></label>' +
     '<label>文字色<input type="color" id="' + id('Color') + '" value="' + defaults[id('Color')] + '"></label>' +
     '<label>角度 <output id="' + id('Angle') + 'Value"></output>' +
-    '<input type="range" id="' + id('Angle') + '" min="-30" max="30" value="0"></label></div>';
+    '<input type="range" id="' + id('Angle') + '" min="-30" max="30" value="0"></label>' +
+    '<label class="check"><input type="checkbox" id="'+id('Outline')+'"> 文字の縁取り</label>' +
+    '<label>縁色<input type="color" id="'+id('OutlineColor')+'" value="#fff6e5"></label></div>';
 }
 byId('menuStyle').innerHTML = textSettings('menu');
 byId('bubbleSettings').innerHTML = indexes.map(i =>
@@ -87,7 +100,8 @@ function place(layerId) {
   const marginX = Math.min(50, bounds.width / stageBounds.width * 50 + 1.3);
   const marginY = Math.min(50, bounds.height / stageBounds.height * 50 + 1.7);
   const [x, y] = state.positions[layerId];
-  layer.style.left = clamp(x, marginX, 100 - marginX) + '%';
+  const leftMargin = layerId === 'season' ? bounds.width / stageBounds.width * 18 + .7 : marginX;
+  layer.style.left = clamp(x, leftMargin, 100 - marginX) + '%';
   layer.style.top = clamp(y, marginY, 100 - marginY) + '%';
 }
 function fit() {
@@ -113,6 +127,9 @@ function styleText(id, prefix, index = '') {
   el.style.setProperty('--font-size', (size / 13.66) + 'cqw');
   el.style.setProperty('--text-color', state[prefix + 'Color' + index]);
   el.style.setProperty('--angle', angle + 'deg');
+  el.dataset.font = state[prefix + 'Font' + index];
+  el.classList.toggle('outlined', state[prefix + 'Outline' + index]);
+  el.style.setProperty('--outline-color', state[prefix + 'OutlineColor' + index]);
   byId(prefix + 'Size' + index + 'Value').value = size;
   byId(prefix + 'Angle' + index + 'Value').value = angle + '°';
 }
@@ -327,7 +344,7 @@ function startHold(pointer) {
   holdTimer = setTimeout(endShow, 3000);
 }
 exit.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0) return;
+  if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) return;
   event.preventDefault();
   startHold(event.pointerId);
   try { exit.setPointerCapture(event.pointerId); } catch {}
@@ -337,12 +354,19 @@ for (const type of ['pointerup','pointercancel','lostpointercapture']) {
 }
 exit.addEventListener('touchstart', event => {
   event.preventDefault();
-  if (!window.PointerEvent) startHold('touch');
+  if (event.touches.length === 1) startHold('touch:' + event.changedTouches[0].identifier);
+  else clearHold();
+}, {passive:false});
+exit.addEventListener('touchmove', event => {
+  event.preventDefault();
+  const bounds = exit.getBoundingClientRect();
+  const touch = Array.from(event.touches).find(item => 'touch:' + item.identifier === holdPointer);
+  if (touch && (touch.clientX < bounds.left - 12 || touch.clientX > bounds.right + 12 || touch.clientY < bounds.top - 12 || touch.clientY > bounds.bottom + 12)) clearHold();
 }, {passive:false});
 for (const type of ['touchend','touchcancel']) {
   exit.addEventListener(type, event => {
     event.preventDefault();
-    if (holdPointer === 'touch') clearHold();
+    if (Array.from(event.changedTouches).some(item => 'touch:' + item.identifier === holdPointer)) clearHold();
   }, {passive:false});
 }
 for (const type of ['contextmenu','selectstart','dragstart','click']) {
@@ -357,6 +381,9 @@ exit.addEventListener('keyup', event => {
   if (['Enter',' '].includes(event.key) && holdPointer === 'keyboard') clearHold();
 });
 exit.addEventListener('blur', clearHold);
+for (const type of ['selectstart','contextmenu','dragstart']) {
+  screen.addEventListener(type, event => event.preventDefault());
+}
 
 for (const control of controls) {
   control.addEventListener(control.tagName === 'SELECT' ? 'change' : 'input', () => {
@@ -414,6 +441,7 @@ for (const id of ['file', 'native']) {
 byId('reset').addEventListener('click', () => { resetCrop(); save(); });
 byId('play').addEventListener('click', beginShow);
 new ResizeObserver(layout).observe(stage);
+document.fonts?.addEventListener('loadingdone', layout);
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearHold(); else keepAwake(); });
 window.addEventListener('pagehide', () => { clearHold(); closeCamera(); });
 

@@ -1,8 +1,8 @@
 'use strict';
 
-const CACHE = 'lunch-display-rebuilt-4';
+const CACHE = 'lunch-display-rebuilt-5';
 const scope = self.registration.scope;
-const assets = ['', 'style.css', 'qrcode.js', 'app.js', 'cloud.png', 'season.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']
+const assets = ['', 'style.css', 'qrcode.js', 'app.js', 'memo-cloud.svg', 'ZenMaruGothic-Medium.ttf', 'KleeOne-Regular.ttf', 'ZenOldMincho-Regular.ttf', 'season.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']
   .map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => {
