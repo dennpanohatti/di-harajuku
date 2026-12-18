@@ -1,0 +1,9 @@
+CACHE MANIFEST
+# D&I Harajuku iOS 8 build 2
+CACHE:
+ipad2.html
+ipad2.css
+ipad2.js
+icon-192.png
+NETWORK:
+*
